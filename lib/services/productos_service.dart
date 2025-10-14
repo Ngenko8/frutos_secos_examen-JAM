@@ -1,83 +1,60 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:frutos_secos/models/producto.dart';
+import 'package:frutos_secos/services/api_client.dart';
 
 class ProductosService {
-  static const String baseUrl =
-      'https://frutossecosapp-default-rtdb.firebaseio.com/productos';
+  static const String _list = '/ejemplos/product_list_rest/';
+  static const String _add = '/ejemplos/product_add_rest/';
+  static const String _edit = '/ejemplos/product_edit_rest/';
+  static const String _del = '/ejemplos/product_del_rest/';
 
-  static Future<List<Producto>> obtenerProductos() async {
-    final url = Uri.parse('$baseUrl.json');
-    final response = await http.get(url);
+  static List<Map<String, dynamic>> _pickList(
+    dynamic data,
+    String nombreColeccion,
+  ) {
+    if (data is List) return data.cast<Map<String, dynamic>>();
 
-    if (response.statusCode == 200) {
-      final Map<String, dynamic> data = json.decode(response.body);
-      List<Producto> productos = [];
+    if (data is Map) {
+      final err = data['error'] ?? data['detail'];
+      if (err != null) throw Exception('$nombreColeccion: $err');
 
-      data.forEach((id, item) {
-        productos.add(
-          Producto(
-            id: id,
-            nombre: item['nombre'] ?? '',
-            categoria: item['categoria'] ?? '',
-            precio: (item['precio'] is int)
-                ? (item['precio'] as int).toDouble()
-                : double.tryParse(item['precio'].toString()) ?? 0.0,
-            imagenUrl: item['imagen'] ?? '',
-          ),
-        );
-      });
+      final candidates = [
+        data['data'],
+        data['results'],
+        data['products'],
+        data['items'],
+      ];
 
-      return productos;
-    } else {
-      throw Exception('Error al obtener productos: ${response.statusCode}');
+      for (final c in candidates) {
+        if (c is List) return c.cast<Map<String, dynamic>>();
+      }
+
+      for (final v in data.values) {
+        if (v is List && (v.isEmpty || v.first is Map)) {
+          return v.cast<Map<String, dynamic>>();
+        }
+      }
+
+      return <Map<String, dynamic>>[];
     }
+
+    throw Exception('$nombreColeccion: respuesta inesperada');
   }
 
-  static Future<void> agregarProducto(Producto producto) async {
-    final url = Uri.parse('$baseUrl.json');
-
-    final response = await http.post(
-      url,
-      body: json.encode({
-        'nombre': producto.nombre,
-        'categoria': producto.categoria,
-        'precio': producto.precio,
-        'imagen': producto.imagenUrl,
-      }),
-    );
-
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      throw Exception('Error al agregar producto');
-    }
+  static Future<List<Producto>> listar() async {
+    final data = await ApiClient.getJson(_list);
+    final list = _pickList(data, 'Productos');
+    return list.map((e) => Producto.fromJson(e)).toList();
   }
 
-  static Future<void> editarProducto(Producto producto) async {
-    if (producto.id.isEmpty) return;
-
-    final url = Uri.parse('$baseUrl/${producto.id}.json');
-
-    final response = await http.patch(
-      url,
-      body: json.encode({
-        'nombre': producto.nombre,
-        'categoria': producto.categoria,
-        'precio': producto.precio,
-        'imagen': producto.imagenUrl,
-      }),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Error al editar producto');
-    }
+  static Future<void> agregar(Producto p) async {
+    await ApiClient.postJson(_add, p.toAddJson());
   }
 
-  static Future<void> eliminarProducto(String id) async {
-    final url = Uri.parse('$baseUrl/$id.json');
-    final response = await http.delete(url);
+  static Future<void> editar(Producto p) async {
+    await ApiClient.postJson(_edit, p.toEditJson());
+  }
 
-    if (response.statusCode != 200) {
-      throw Exception('Error al eliminar producto');
-    }
+  static Future<void> eliminar(int id) async {
+    await ApiClient.postJson(_del, {'product_id': id});
   }
 }

@@ -1,11 +1,8 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:frutos_secos/models/producto.dart';
+import 'package:frutos_secos/services/productos_service.dart';
 
 class ProductosProvider with ChangeNotifier {
-  final String _baseUrl = 'https://frutossecosapp-default-rtdb.firebaseio.com/productos.json';
-
   List<Producto> _productos = [];
   bool isLoading = false;
   String? errorMessage;
@@ -14,89 +11,62 @@ class ProductosProvider with ChangeNotifier {
 
   Future<void> cargarProductos() async {
     isLoading = true;
+    errorMessage = null;
     notifyListeners();
     try {
-      final res = await http.get(Uri.parse(_baseUrl));
-      if (res.statusCode == 200) {
-        final Map<String, dynamic>? data = json.decode(res.body);
-        if (data != null) {
-          _productos = data.entries.map((e) {
-            final productoData = Map<String, dynamic>.from(e.value);
-            return Producto(
-              id: e.key,
-              nombre: productoData['nombre'] ?? '',
-              precio: double.tryParse(productoData['precio'].toString()) ?? 0,
-              categoria: productoData['categoria'] ?? '',
-              imagenUrl: productoData['imagenUrl'] ?? '',
-            );
-          }).toList();
-        }
-      } else {
-        errorMessage = 'Error al cargar productos (${res.statusCode})';
-      }
+      _productos = await ProductosService.listar();
     } catch (e) {
-      errorMessage = 'Error: $e';
-    }
-    isLoading = false;
-    notifyListeners();
-  }
-
-  Future<void> agregarProducto(Producto nuevo) async {
-    final res = await http.post(
-      Uri.parse(_baseUrl),
-      body: json.encode({
-        'nombre': nuevo.nombre,
-        'precio': nuevo.precio,
-        'categoria': nuevo.categoria,
-        'imagenUrl': nuevo.imagenUrl,
-      }),
-    );
-
-    if (res.statusCode == 200) {
-      final id = json.decode(res.body)['name'];
-      _productos.add(Producto(
-        id: id,
-        nombre: nuevo.nombre,
-        precio: nuevo.precio,
-        categoria: nuevo.categoria,
-        imagenUrl: nuevo.imagenUrl,
-      ));
+      errorMessage = 'No fue posible cargar productos';
+    } finally {
+      isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> actualizarProducto(Producto producto) async {
-    final url =
-        'https://frutossecosapp-default-rtdb.firebaseio.com/productos/${producto.id}.json';
-    await http.patch(
-      Uri.parse(url),
-      body: json.encode({
-        'nombre': producto.nombre,
-        'precio': producto.precio,
-        'categoria': producto.categoria,
-        'imagenUrl': producto.imagenUrl,
-      }),
-    );
-    final index = _productos.indexWhere((p) => p.id == producto.id);
-    if (index >= 0) {
-      _productos[index] = producto;
+  Future<bool> agregarProducto(Producto p) async {
+    try {
+      await ProductosService.agregar(p);
+      await cargarProductos();
+      return true;
+    } catch (_) {
+      errorMessage = 'No fue posible agregar el producto';
       notifyListeners();
+      return false;
     }
   }
 
-  Future<void> eliminarProducto(String id) async {
-    final url =
-        'https://frutossecosapp-default-rtdb.firebaseio.com/productos/$id.json';
-    await http.delete(Uri.parse(url));
-    _productos.removeWhere((p) => p.id == id);
-    notifyListeners();
+  Future<bool> editarProducto(Producto p) async {
+    try {
+      await ProductosService.editar(p);
+      await cargarProductos();
+      return true;
+    } catch (_) {
+      errorMessage = 'No fue posible editar el producto';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> eliminarProducto(int id) async {
+    try {
+      await ProductosService.eliminar(id);
+      _productos.removeWhere((e) => e.id == id);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      errorMessage = 'No fue posible eliminar el producto';
+      notifyListeners();
+      return false;
+    }
   }
 
   List<Producto> buscarProducto(String texto) {
     return _productos
-        .where((p) =>
-            p.nombre.toLowerCase().contains(texto.toLowerCase()) ||
-            p.categoria.toLowerCase().contains(texto.toLowerCase()))
+        .where(
+          (p) =>
+              p.nombre.toLowerCase().contains(texto.toLowerCase()) ||
+              p.categoria.toLowerCase().contains(texto.toLowerCase()),
+        )
         .toList();
   }
 
