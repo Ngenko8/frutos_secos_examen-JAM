@@ -38,7 +38,7 @@ class _ProductosScreenState extends State<ProductosScreen> {
     );
     final subtitleStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       fontSize: 13,
-      color: cs.onSurface.withOpacity(0.7),
+      color: cs.onSurface.withValues(alpha: 0.7),
     );
 
     List<Producto> productos = prodProvider.productos;
@@ -119,6 +119,11 @@ class _ProductosScreenState extends State<ProductosScreen> {
                     ),
                   ),
                   _IconCompact(
+                    tooltip: 'Ver',
+                    icon: Icons.visibility_outlined,
+                    onTap: () => _showDetalleProducto(p),
+                  ),
+                  _IconCompact(
                     tooltip: 'Editar',
                     icon: Icons.edit,
                     onTap: () => _showUpsertDialog(context, producto: p),
@@ -153,11 +158,14 @@ class _ProductosScreenState extends State<ProductosScreen> {
             tooltip: 'Cerrar sesión',
             icon: const Icon(Icons.logout),
             onPressed: () async {
+              final navigator = Navigator.of(context);
+              final messenger = ScaffoldMessenger.of(context);
               try {
                 await FirebaseAuth.instance.signOut();
-                if (mounted) Navigator.pushReplacementNamed(context, '/login');
+                if (!mounted) return;
+                navigator.pushReplacementNamed('/login');
               } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                messenger.showSnackBar(
                   SnackBar(content: Text('Error al cerrar sesión: $e')),
                 );
               }
@@ -264,25 +272,67 @@ class _ProductosScreenState extends State<ProductosScreen> {
                     : categoriaCtrl.text.trim(),
               );
               final prov = context.read<ProductosProvider>();
+              final navigator = Navigator.of(context);
+              final messenger = ScaffoldMessenger.of(context);
+
               final ok = isEdit
                   ? await prov.editarProducto(p)
                   : await prov.agregarProducto(p);
-              if (context.mounted) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ok
-                          ? (isEdit
-                                ? 'Producto actualizado'
-                                : 'Producto agregado')
-                          : 'Error en la operación',
-                    ),
+              if (!mounted) return;
+              navigator.pop();
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? (isEdit
+                              ? 'Producto actualizado'
+                              : 'Producto agregado')
+                        : 'Error en la operación',
                   ),
-                );
-              }
+                ),
+              );
             },
             child: Text(isEdit ? 'Guardar' : 'Crear'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDetalleProducto(Producto p) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(p.nombre, maxLines: 2, overflow: TextOverflow.ellipsis),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  p.imagenUrl.isEmpty
+                      ? 'https://cdn-icons-png.flaticon.com/512/7060/7060131.png'
+                      : p.imagenUrl,
+                  width: 180,
+                  height: 180,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      const Icon(Icons.local_grocery_store, size: 48),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text('Categoría: ${p.categoria}'),
+              Text('Estado: ${p.estado}'),
+              Text('Precio: \$${p.precio.toStringAsFixed(0)}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cerrar'),
           ),
         ],
       ),
