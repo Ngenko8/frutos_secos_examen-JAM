@@ -1,0 +1,7 @@
+# Reportes generados al ejecutar la herramienta
+reporte_respaldo.csv
+*.csv
+
+# Nunca subir tus fotos ni exportaciones de Takeout
+Takeout/
+*.zip
